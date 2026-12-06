@@ -1,0 +1,30 @@
+name: Test
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches:
+      - main
+    paths: &paths-to-detect
+      - "include/**/*"
+      - "tests/**/*"
+      - "cmake/**/*"
+      - "CMakeLists.txt"
+      - ".github/workflows/**/*"
+  pull_request:
+    branches:
+      - main
+    paths: *paths-to-detect
+
+jobs:
+  test:
+    uses: yaito3014/cpp-ci/.github/workflows/cmake-test.yml@v0.1.0
+    with:
+      cxx-versions: "[23, 26]"
