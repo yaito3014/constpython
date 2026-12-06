@@ -51,10 +51,11 @@ anything beyond small programs needs:
 
 - Clang: `-fconstexpr-steps=1000000000`
 - GCC: `-fconstexpr-ops-limit=4294967296 -fconstexpr-loop-limit=100000000`
+- MSVC: `/constexpr:steps2147483647`
 
 Each Python call nests several C++ calls, and the compilers bound constant evaluation's call depth
 (512 by default). The default `recursion_limit` stays under that bound; to recurse deeper, raise
-both it and `-fconstexpr-depth`.
+both it and `-fconstexpr-depth` (MSVC: `/constexpr:depth`).
 
 ## Supported Python
 
