@@ -17,4 +17,5 @@ function(yk_constpython_add_test test_name)
   add_test(NAME ${target_name} COMMAND ${target_name})
 endfunction()
 
+yk_constpython_add_test(checked)
 yk_constpython_add_test(run)

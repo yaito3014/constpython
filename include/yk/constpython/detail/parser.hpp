@@ -2,6 +2,7 @@
 #define YK_CONSTPYTHON_DETAIL_PARSER_HPP
 
 #include <yk/constpython/detail/ast.hpp>
+#include <yk/constpython/detail/checked.hpp>
 #include <yk/constpython/detail/lexer.hpp>
 #include <yk/constpython/detail/text.hpp>
 #include <yk/constpython/error.hpp>
@@ -970,7 +971,7 @@ private:
         fail("invalid digit '" + std::string(1, digits[i]) + "' in number literal");
         return no_node;
       }
-      if (__builtin_mul_overflow(v, base, &v) || __builtin_add_overflow(v, d, &v)) {
+      if (mul_overflow(v, base, v) || add_overflow(v, d, v)) {
         fail("integer literal is too large for constpython's 64-bit int");
         return no_node;
       }

@@ -2,6 +2,7 @@
 #define YK_CONSTPYTHON_DETAIL_INTERPRETER_HPP
 
 #include <yk/constpython/detail/ast.hpp>
+#include <yk/constpython/detail/checked.hpp>
 #include <yk/constpython/detail/names.hpp>
 #include <yk/constpython/detail/text.hpp>
 #include <yk/constpython/detail/value.hpp>
@@ -701,7 +702,7 @@ private:
         auto const& r = heap_[it.seq.ref];
         if (r.step > 0 ? it.next >= r.stop : it.next <= r.stop) return false;
         out = value::integer(it.next);
-        it.done = __builtin_add_overflow(it.next, r.step, &it.next);
+        it.done = add_overflow(it.next, r.step, it.next);
         return true;
       }
       case type_tag::file: {
@@ -739,13 +740,13 @@ private:
     std::int64_t r = 0;
     switch (op) {
       case binary_op::add:
-        if (__builtin_add_overflow(x, y, &r)) return overflow();
+        if (add_overflow(x, y, r)) return overflow();
         return value::integer(r);
       case binary_op::sub:
-        if (__builtin_sub_overflow(x, y, &r)) return overflow();
+        if (sub_overflow(x, y, r)) return overflow();
         return value::integer(r);
       case binary_op::mul:
-        if (__builtin_mul_overflow(x, y, &r)) return overflow();
+        if (mul_overflow(x, y, r)) return overflow();
         return value::integer(r);
       case binary_op::floordiv: {
         if (y == 0) return raise(name::ZeroDivisionError, "division by zero");
@@ -766,8 +767,8 @@ private:
         std::int64_t base = x;
         std::int64_t result = 1;
         for (std::int64_t e = y; e != 0; e >>= 1) {
-          if ((e & 1) != 0 && __builtin_mul_overflow(result, base, &result)) return overflow();
-          if (e > 1 && __builtin_mul_overflow(base, base, &base)) return overflow();
+          if ((e & 1) != 0 && mul_overflow(result, base, result)) return overflow();
+          if (e > 1 && mul_overflow(base, base, base)) return overflow();
         }
         return value::integer(result);
       }
@@ -1532,7 +1533,7 @@ private:
       previous_underscore = false;
       int const d = digit_value(c);
       if (d >= base) return invalid();
-      if (__builtin_mul_overflow(v, base, &v) || __builtin_sub_overflow(v, d, &v)) return overflow();
+      if (mul_overflow(v, base, v) || sub_overflow(v, d, v)) return overflow();
     }
     if (previous_underscore) return invalid();
     if (!negative) {
