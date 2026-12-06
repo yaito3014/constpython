@@ -19,3 +19,4 @@ endfunction()
 
 yk_constpython_add_test(checked)
 yk_constpython_add_test(run)
+yk_constpython_add_test(windows_macros)

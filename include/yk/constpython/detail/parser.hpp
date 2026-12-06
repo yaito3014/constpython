@@ -57,7 +57,7 @@ private:
   [[nodiscard]] constexpr token const& peek(std::size_t const k = 0) const
   {
     if (failed()) return toks_.back();
-    return toks_[std::min(pos_ + k, toks_.size() - 1)];
+    return toks_[(std::min)(pos_ + k, toks_.size() - 1)];
   }
 
   constexpr token const& advance()

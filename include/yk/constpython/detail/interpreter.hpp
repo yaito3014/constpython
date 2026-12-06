@@ -300,7 +300,7 @@ private:
     if (a.is_int() && b.is_int()) return a.i < b.i;
     if (a.tag == type_tag::str && b.tag == type_tag::str) return text(a) < text(b);
     if (a.tag == b.tag && (a.tag == type_tag::list || a.tag == type_tag::tuple)) {
-      std::size_t const n = std::min(heap_[a.ref].items.size(), heap_[b.ref].items.size());
+      std::size_t const n = (std::min)(heap_[a.ref].items.size(), heap_[b.ref].items.size());
       for (std::size_t i = 0; i != n; ++i) {
         value const x = heap_[a.ref].items[i];
         value const y = heap_[b.ref].items[i];
@@ -649,7 +649,7 @@ private:
   // Consumes the next n characters of the input, or limit of them when 0 <= limit < n
   constexpr std::string take_input(std::size_t n, std::int64_t const limit)
   {
-    if (limit >= 0) n = std::min(n, static_cast<std::size_t>(limit));
+    if (limit >= 0) n = (std::min)(n, static_cast<std::size_t>(limit));
     std::string out(input_.substr(input_pos_, n));
     input_pos_ += n;
     return out;
@@ -750,7 +750,7 @@ private:
         return value::integer(r);
       case binary_op::floordiv: {
         if (y == 0) return raise(name::ZeroDivisionError, "division by zero");
-        if (x == std::numeric_limits<std::int64_t>::min() && y == -1) return overflow();
+        if (x == (std::numeric_limits<std::int64_t>::min)() && y == -1) return overflow();
         std::int64_t q = x / y;
         if (x % y != 0 && ((x < 0) != (y < 0))) --q;
         return value::integer(q);
@@ -838,7 +838,7 @@ private:
     if (a.is_int()) {
       switch (op) {
         case unary_op::neg:
-          if (a.i == std::numeric_limits<std::int64_t>::min()) return overflow();
+          if (a.i == (std::numeric_limits<std::int64_t>::min)()) return overflow();
           return value::integer(-a.i);
         case unary_op::pos:
           return value::integer(a.i);
@@ -1038,7 +1038,7 @@ private:
       return std::nullopt;
     }
     // as CPython does, so the step can be negated
-    r.step = std::max(r.step, -std::numeric_limits<std::int64_t>::max());
+    r.step = (std::max)(r.step, -(std::numeric_limits<std::int64_t>::max)());
     auto const n = static_cast<std::int64_t>(size);
     std::int64_t const low = r.step > 0 ? 0 : -1;
     std::int64_t const high = r.step > 0 ? n : n - 1;
@@ -1092,7 +1092,7 @@ private:
       return;
     }
     auto& items = heap_[obj.ref].items;
-    std::int64_t const stop = std::max(b->start, b->stop);
+    std::int64_t const stop = (std::max)(b->start, b->stop);
     items.erase(items.begin() + b->start, items.begin() + stop);
     items.insert(items.begin() + b->start, xs->begin(), xs->end());
   }
@@ -1348,7 +1348,7 @@ private:
       release_scope(s);
       return type_error(fname() + " " + std::move(message));
     };
-    for (std::size_t i = 0; i != std::min(n, positional); ++i) scopes_[s].vars.emplace_back(f.params[i].sym, args.positional[i]);
+    for (std::size_t i = 0; i != (std::min)(n, positional); ++i) scopes_[s].vars.emplace_back(f.params[i].sym, args.positional[i]);
     if (f.vararg != no_symbol) {
       std::vector<value> rest;
       if (positional > n) rest.assign(args.positional.begin() + static_cast<std::ptrdiff_t>(n), args.positional.end());
@@ -1469,7 +1469,7 @@ private:
                              : n < min  ? "at least " + to_decimal(static_cast<std::int64_t>(min))
                                         : "at most " + to_decimal(static_cast<std::int64_t>(max));
       type_error(
-          std::string(fname) + "() takes " + expected + " argument" + (std::max(min, n < min ? min : max) == 1 ? "" : "s") + " ("
+          std::string(fname) + "() takes " + expected + " argument" + ((std::max)(min, n < min ? min : max) == 1 ? "" : "s") + " ("
           + to_decimal(static_cast<std::int64_t>(n)) + " given)"
       );
       return false;
@@ -1537,7 +1537,7 @@ private:
     }
     if (previous_underscore) return invalid();
     if (!negative) {
-      if (v == std::numeric_limits<std::int64_t>::min()) return overflow();
+      if (v == (std::numeric_limits<std::int64_t>::min)()) return overflow();
       v = -v;
     }
     return value::integer(v);
@@ -1556,8 +1556,8 @@ private:
     std::vector<std::size_t> merged(order.size());
     for (std::size_t width = 1; width < order.size(); width *= 2) {
       for (std::size_t lo = 0; lo < order.size(); lo += 2 * width) {
-        std::size_t const mid = std::min(lo + width, order.size());
-        std::size_t const hi = std::min(lo + 2 * width, order.size());
+        std::size_t const mid = (std::min)(lo + width, order.size());
+        std::size_t const hi = (std::min)(lo + 2 * width, order.size());
         std::size_t i = lo;
         std::size_t j = mid;
         std::size_t k = lo;
@@ -1807,7 +1807,7 @@ private:
         for (std::size_t i = first; i != a.size(); ++i) {
           auto xs = collect(a[i]);
           if (!xs) return {};
-          length = std::min(length, xs->size());
+          length = (std::min)(length, xs->size());
           columns.push_back(std::move(*xs));
         }
         if (columns.empty()) length = 0;
@@ -2073,7 +2073,7 @@ private:
         if (!i) return {};
         auto const size = static_cast<std::int64_t>(items(self).size());
         if (*i < 0) *i = std::max<std::int64_t>(*i + size, 0);
-        items(self).insert(items(self).begin() + std::min(*i, size), std::move(a[1]));
+        items(self).insert(items(self).begin() + (std::min)(*i, size), std::move(a[1]));
         return {};
       }
       case name::extend: {

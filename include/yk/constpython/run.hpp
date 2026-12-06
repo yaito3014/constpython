@@ -73,7 +73,7 @@ consteval run_buffer<Capacity> run_to_buffer()
     b.ok = false;
     text = "constpython: the output is longer than the capacity of " + to_decimal(static_cast<std::int64_t>(Capacity)) + " characters";
   }
-  b.length = std::min(text.size(), Capacity);
+  b.length = (std::min)(text.size(), Capacity);
   for (std::size_t i = 0; i != b.length; ++i) b.chars[i] = text[i];
   return b;
 }
