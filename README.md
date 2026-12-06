@@ -29,6 +29,10 @@ The library needs C++23. The diagnostic carries the exception where the compiler
 user-generated `static_assert` messages: C++26, and Clang in C++23 mode too. Otherwise it reports
 only that the program raised. Tested with GCC 15 and Clang 23.
 
+MSVC (toolsets 14.44 and 14.52) cannot run the interpreter: its constant evaluation rejects a local
+initialized from a call that recurses into the same declaration, reporting a read of an
+uninitialized symbol.
+
 ## API
 
 - `run<"source">()` runs the program at compile time and returns what it printed as a
