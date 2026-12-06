@@ -38,7 +38,7 @@ struct options {
 // Runs a Python program, at compile time or at run time, with input as its stdin
 [[nodiscard]] constexpr result exec(std::string_view const source, std::string_view const input, options const& opts = {})
 {
-  detail::module m;
+  detail::program m;
   if (auto e = detail::parse(source, m)) return {{}, std::move(e)};
   detail::interpreter interp(m, input, opts.recursion_limit);
   auto e = interp.run();
@@ -73,7 +73,7 @@ consteval run_buffer<Capacity> run_to_buffer()
     b.ok = false;
     text = "constpython: the output is longer than the capacity of " + to_decimal(static_cast<std::int64_t>(Capacity)) + " characters";
   }
-  b.length = std::min(text.size(), Capacity);
+  b.length = (std::min)(text.size(), Capacity);
   for (std::size_t i = 0; i != b.length; ++i) b.chars[i] = text[i];
   return b;
 }

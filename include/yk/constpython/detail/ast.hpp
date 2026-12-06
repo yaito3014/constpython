@@ -11,7 +11,7 @@
 
 namespace yk::constpython::detail {
 
-// Nodes refer to each other by index into the module's tables, which keeps the tree in a few
+// Nodes refer to each other by index into the program's tables, which keeps the tree in a few
 // vectors instead of a web of separate allocations.
 using node_id = std::uint32_t;
 using symbol = std::uint32_t;
@@ -162,7 +162,7 @@ struct function_def {
   return false;
 }
 
-struct module {
+struct program {
   std::vector<expr> exprs;
   std::vector<stmt> stmts;
   std::vector<function_def> functions;
@@ -171,7 +171,7 @@ struct module {
   std::vector<std::string_view> symbols;
   std::vector<node_id> body;
 
-  constexpr module()
+  constexpr program()
   {
     for (auto const s : name_spellings) symbols.push_back(s);
   }

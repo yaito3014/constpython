@@ -2,6 +2,7 @@
 #define YK_CONSTPYTHON_DETAIL_PARSER_HPP
 
 #include <yk/constpython/detail/ast.hpp>
+#include <yk/constpython/detail/checked.hpp>
 #include <yk/constpython/detail/lexer.hpp>
 #include <yk/constpython/detail/text.hpp>
 #include <yk/constpython/error.hpp>
@@ -22,7 +23,7 @@ namespace yk::constpython::detail {
 // the end token, so the descent unwinds without each rule checking for failure.
 class parser {
 public:
-  constexpr parser(std::vector<token> toks, module& m) : toks_(std::move(toks)), m_(m) {}
+  constexpr parser(std::vector<token> toks, program& m) : toks_(std::move(toks)), m_(m) {}
 
   [[nodiscard]] constexpr std::optional<error> parse_module()
   {
@@ -44,7 +45,7 @@ private:
 
   std::vector<token> toks_;
   std::size_t pos_ = 0;
-  module& m_;
+  program& m_;
   std::optional<error> err_;
   std::vector<scope_context> scopes_;
   int loops_ = 0;  // enclosing loops in the current function, for break and continue
@@ -56,7 +57,7 @@ private:
   [[nodiscard]] constexpr token const& peek(std::size_t const k = 0) const
   {
     if (failed()) return toks_.back();
-    return toks_[std::min(pos_ + k, toks_.size() - 1)];
+    return toks_[(std::min)(pos_ + k, toks_.size() - 1)];
   }
 
   constexpr token const& advance()
@@ -970,7 +971,7 @@ private:
         fail("invalid digit '" + std::string(1, digits[i]) + "' in number literal");
         return no_node;
       }
-      if (__builtin_mul_overflow(v, base, &v) || __builtin_add_overflow(v, d, &v)) {
+      if (mul_overflow(v, base, v) || add_overflow(v, d, v)) {
         fail("integer literal is too large for constpython's 64-bit int");
         return no_node;
       }
@@ -1102,7 +1103,7 @@ private:
     return j + 1;
   }
 
-  // Parses the expression of a replacement field with this parser's module and scopes
+  // Parses the expression of a replacement field with this parser's program and scopes
   constexpr node_id sub_expression(std::string_view src, int const line)
   {
     while (!src.empty() && is_space(src.front())) src.remove_prefix(1);
@@ -1127,7 +1128,7 @@ private:
   }
 };
 
-[[nodiscard]] constexpr std::optional<error> parse(std::string_view const src, module& m)
+[[nodiscard]] constexpr std::optional<error> parse(std::string_view const src, program& m)
 {
   auto toks = tokenize(src);
   if (!toks) return toks.error();

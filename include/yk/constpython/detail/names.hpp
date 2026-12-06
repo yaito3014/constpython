@@ -8,7 +8,7 @@
 
 namespace yk::constpython::detail {
 
-// Names the interpreter knows. Every module interns them first, in this order, so a name's
+// Names the interpreter knows. Every program interns them first, in this order, so a name's
 // symbol is its enumerator and the interpreter can dispatch on symbols without comparing text.
 enum class name : std::uint32_t {
   // builtin functions
@@ -106,7 +106,7 @@ enum class name : std::uint32_t {
   readlines,
   // modules and their attributes
   sys,
-  stdin,
+  stdin_,
   count_,
 };
 
