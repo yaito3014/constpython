@@ -38,7 +38,7 @@ struct options {
 // Runs a Python program, at compile time or at run time, with input as its stdin
 [[nodiscard]] constexpr result exec(std::string_view const source, std::string_view const input, options const& opts = {})
 {
-  detail::module m;
+  detail::program m;
   if (auto e = detail::parse(source, m)) return {{}, std::move(e)};
   detail::interpreter interp(m, input, opts.recursion_limit);
   auto e = interp.run();

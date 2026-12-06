@@ -31,7 +31,7 @@ struct arguments {
 // failed() and unwinds by returning.
 class interpreter {
 public:
-  constexpr interpreter(module const& m, std::string_view const input, int const recursion_limit) : m_(m), input_(input), recursion_limit_(recursion_limit)
+  constexpr interpreter(program const& m, std::string_view const input, int const recursion_limit) : m_(m), input_(input), recursion_limit_(recursion_limit)
   {
     scopes_.push_back({});
     new_str({});
@@ -61,7 +61,7 @@ private:
     bool done = false;
   };
 
-  module const& m_;
+  program const& m_;
   std::string_view input_;
   std::size_t input_pos_ = 0;  // what input_ the program has read
   int recursion_limit_;
@@ -1957,7 +1957,7 @@ private:
   // an attribute of sys, whose only one is stdin
   [[nodiscard]] static constexpr std::optional<value> module_attribute(symbol const sym)
   {
-    if (sym != symbol_of(name::stdin)) return std::nullopt;
+    if (sym != symbol_of(name::stdin_)) return std::nullopt;
     value v;
     v.tag = type_tag::file;
     return v;
@@ -1972,7 +1972,7 @@ private:
     static_cast<void>(import_module(st.from));
     if (failed()) return flow::raise;
     if (st.aliases.empty()) {
-      assign(symbol_of(name::stdin), *module_attribute(symbol_of(name::stdin)), s);
+      assign(symbol_of(name::stdin_), *module_attribute(symbol_of(name::stdin_)), s);
       return flow::normal;
     }
     for (auto const& alias : st.aliases) {
