@@ -448,6 +448,9 @@ TEST_CASE("sys.stdin")
   STATIC_REQUIRE(
       with_input("try:\n    import nosuch\nexcept ImportError as e:\n    print(isinstance(e, ModuleNotFoundError), e)", "") == "True No module named 'nosuch'\n"
   );
+  // intersection stops reading once it has found every element
+  STATIC_REQUIRE(with_input("import sys\nprint({'a\\n'}.intersection(sys.stdin), repr(sys.stdin.readline()))", "a\nb\n") == "{'a\\n'} 'b\\n'\n");
+  STATIC_REQUIRE(with_input("import sys\nprint({'a\\n'}.issubset(sys.stdin), repr(sys.stdin.readline()))", "a\nb\n") == "True 'b\\n'\n");
 }
 
 TEST_CASE("run with input")

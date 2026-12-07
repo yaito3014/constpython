@@ -2037,10 +2037,11 @@ private:
     if (other.tag == type_tag::set) {
       for (std::size_t i = 0; i != self.size(); ++i) found[i] = find_key(other.ref, self[i]).has_value();
     } else {
-      auto ys = collect(other);
-      if (!ys) return std::nullopt;
+      iteration it;
+      if (!begin_iteration(other, it)) return std::nullopt;
       std::size_t count = 0;
-      for (auto const& y : *ys) {
+      value y;
+      while (next(it, y)) {
         if (!check_hashable(y, "")) return std::nullopt;
         for (std::size_t i = 0; i != self.size(); ++i) {
           if (!found[i] && equals(self[i], y)) {
