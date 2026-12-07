@@ -2015,17 +2015,31 @@ private:
     return true;
   }
 
+  // Calls f on each element of an iterable as it reads it, checked as a set element, and returns
+  // whether every one passed. A set's elements are copied first, so f may change that set.
+  template<class F>
+  constexpr bool for_each_set_element(value const& source, F const& f)
+  {
+    if (source.tag == type_tag::set) {
+      for (auto const& x : std::vector<value>(heap_[source.ref].items)) f(x);
+      return true;
+    }
+    iteration it;
+    if (!begin_iteration(source, it)) return false;
+    value x;
+    while (next(it, x)) {
+      if (!check_hashable(x, "set element")) return false;
+      f(x);
+    }
+    return true;
+  }
+
   // The distinct elements of an iterable, each checked as a set element
   constexpr std::optional<std::vector<value>> set_elements(value const& source)
   {
     if (source.tag == type_tag::set) return heap_[source.ref].items;
-    auto xs = collect(source);
-    if (!xs) return std::nullopt;
     std::vector<value> r;
-    for (auto& x : *xs) {
-      if (!check_hashable(x, "set element")) return std::nullopt;
-      set_add(r, std::move(x));
-    }
+    if (!for_each_set_element(source, [&](value const& x) { set_add(r, x); })) return std::nullopt;
     return r;
   }
 
@@ -2619,7 +2633,18 @@ private:
 
     // the methods taking any number of iterables
     if (!args.keywords.empty()) return type_error(fname + "() takes no keyword arguments");
-    bool const in_place = n == name::update || n == name::intersection_update || n == name::difference_update;
+    if (n == name::update || n == name::difference_update) {
+      // each element changes the set as it is read, so an exception keeps the changes before it
+      for (auto const& other : a) {
+        bool const ok = for_each_set_element(other, [&](value const& y) {
+          auto const i = find_key(self.ref, y);
+          if (n == name::update && !i) items(self).push_back(y);
+          if (n == name::difference_update && i) items(self).erase(items(self).begin() + static_cast<std::ptrdiff_t>(*i));
+        });
+        if (!ok) return {};
+      }
+      return {};
+    }
     std::vector<value> r = items(self);
     for (auto const& other : a) {
       if (n == name::intersection || n == name::intersection_update) {
@@ -2631,7 +2656,7 @@ private:
       auto const ys = set_elements(other);
       if (!ys) return {};
       for (auto const& y : *ys) {
-        if (n == name::union_ || n == name::update) {
+        if (n == name::union_) {
           set_add(r, y);
         } else {
           for (std::size_t i = 0; i != r.size(); ++i) {
@@ -2643,7 +2668,7 @@ private:
         }
       }
     }
-    if (!in_place) return new_set(std::move(r));
+    if (n != name::intersection_update) return new_set(std::move(r));
     items(self) = std::move(r);
     return {};
   }

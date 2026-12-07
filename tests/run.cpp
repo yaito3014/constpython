@@ -247,6 +247,10 @@ TEST_CASE("set errors")
   STATIC_REQUIRE(exception_text("{1}.intersection([1, [1]])\n{1}.issubset([1, [1]])\n{1}.intersection_update([1, [1]])") == "");
   STATIC_REQUIRE(exception_text("{1}.isdisjoint([2, [1]])") == "line 1: TypeError: cannot use 'list' as a set element (unhashable type: 'list')");
   STATIC_REQUIRE(exception_text("{1}.isdisjoint([1, [1]])") == "");
+  // updates keep what they did before raising
+  STATIC_REQUIRE(run<"s = {1}\ntry:\n  s.update([2], [3, []])\nexcept TypeError:\n  print(s)">() == "{1, 2, 3}\n");
+  STATIC_REQUIRE(run<"s = {1, 2, 3}\ntry:\n  s.difference_update([1], [2, []])\nexcept TypeError:\n  print(s)">() == "{3}\n");
+  STATIC_REQUIRE(run<"s = {1, 2}\ns.difference_update(s)\nprint(s)">() == "set()\n");
 }
 
 TEST_CASE("comprehensions")
