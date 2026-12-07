@@ -251,6 +251,10 @@ TEST_CASE("set errors")
   STATIC_REQUIRE(run<"s = {1}\ntry:\n  s.update([2], [3, []])\nexcept TypeError:\n  print(s)">() == "{1, 2, 3}\n");
   STATIC_REQUIRE(run<"s = {1, 2, 3}\ntry:\n  s.difference_update([1], [2, []])\nexcept TypeError:\n  print(s)">() == "{3}\n");
   STATIC_REQUIRE(run<"s = {1, 2}\ns.difference_update(s)\nprint(s)">() == "set()\n");
+  // a literal builds the elements before its first unpacking at once, and adds the rest one by one
+  STATIC_REQUIRE(run<"try:\n  {[], *[print('later')]}\nexcept TypeError:\n  print('raised')">() == "raised\n");
+  STATIC_REQUIRE(run<"try:\n  {[], print('first')}\nexcept TypeError:\n  print('raised')">() == "first\nraised\n");
+  STATIC_REQUIRE(run<"try:\n  {1, *[print('a')], [], print('b')}\nexcept TypeError:\n  print('raised')">() == "a\nraised\n");
 }
 
 TEST_CASE("comprehensions")

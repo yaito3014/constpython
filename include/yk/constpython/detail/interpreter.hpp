@@ -2813,12 +2813,30 @@ private:
         return d;
       }
       case expr_kind::set: {
-        auto xs = eval_items(e.items, s);
-        if (!xs) return {};
+        // as CPython does, evaluates the elements before the first unpacking and then adds them, and
+        // adds each later element as soon as it is evaluated
+        std::size_t first_starred = 0;
+        while (first_starred != e.items.size() && m_.exprs[e.items[first_starred]].kind != expr_kind::starred) ++first_starred;
+        std::vector<value> head;
+        for (std::size_t i = 0; i != first_starred; ++i) {
+          head.push_back(eval(e.items[i], s));
+          if (failed()) return {};
+        }
         std::vector<value> elements;
-        for (auto& x : *xs) {
-          if (!check_hashable(x, "set element")) return {};
-          set_add(elements, std::move(x));
+        auto const add = [&](value const& x) {
+          if (!check_hashable(x, "set element")) return false;
+          set_add(elements, x);
+          return true;
+        };
+        for (auto const& x : head) {
+          if (!add(x)) return {};
+        }
+        for (std::size_t i = first_starred; i != e.items.size(); ++i) {
+          expr const& item = m_.exprs[e.items[i]];
+          bool const starred = item.kind == expr_kind::starred;
+          value const x = eval(starred ? item.a : e.items[i], s);
+          if (failed()) return {};
+          if (starred ? !for_each_set_element(x, [&](value const& y) { set_add(elements, y); }) : !add(x)) return {};
         }
         return new_set(std::move(elements));
       }
