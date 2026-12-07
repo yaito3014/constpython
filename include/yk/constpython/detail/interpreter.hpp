@@ -166,6 +166,9 @@ private:
 
   constexpr value new_dict() { return new_object(type_tag::dict, object{}); }
 
+  // xs holds no two equal elements
+  constexpr value new_set(std::vector<value> xs) { return new_object(type_tag::set, items_object(std::move(xs))); }
+
   [[nodiscard]] constexpr std::vector<value>& items(value const& v) { return heap_[v.ref].items; }
 
   // --- type names, truth, equality, ordering ---
@@ -187,6 +190,8 @@ private:
         return "tuple";
       case type_tag::dict:
         return "dict";
+      case type_tag::set:
+        return "set";
       case type_tag::range:
         return "range";
       case type_tag::function:
@@ -207,7 +212,8 @@ private:
 
   [[nodiscard]] static constexpr bool is_type(name const n) noexcept
   {
-    return n == name::int_ || n == name::str || n == name::bool_ || n == name::list || n == name::tuple || n == name::dict || n == name::range;
+    return n == name::int_ || n == name::str || n == name::bool_ || n == name::list || n == name::tuple || n == name::dict || n == name::set
+           || n == name::range;
   }
 
   [[nodiscard]] static constexpr std::uint64_t magnitude(std::int64_t const v) noexcept
@@ -240,6 +246,7 @@ private:
       case type_tag::list:
       case type_tag::tuple:
       case type_tag::dict:
+      case type_tag::set:
         return !heap_[v.ref].items.empty();
       case type_tag::range:
         return range_length(heap_[v.ref]) != 0;
@@ -278,6 +285,8 @@ private:
         }
         return true;
       }
+      case type_tag::set:
+        return a.ref == b.ref || (heap_[a.ref].items.size() == heap_[b.ref].items.size() && subset(a, b));
       case type_tag::range: {
         // ranges are equal when they produce the same values
         auto const& x = heap_[a.ref];
@@ -308,13 +317,14 @@ private:
       }
       return heap_[a.ref].items.size() < heap_[b.ref].items.size();
     }
+    if (a.tag == type_tag::set && b.tag == type_tag::set) return heap_[a.ref].items.size() < heap_[b.ref].items.size() && subset(a, b);
     type_error("'" + std::string(op) + "' not supported between instances of '" + type_name(a) + "' and '" + type_name(b) + "'");
     return false;
   }
 
   [[nodiscard]] constexpr bool hashable(value const& v) const
   {
-    if (v.tag == type_tag::list || v.tag == type_tag::dict) return false;
+    if (v.tag == type_tag::list || v.tag == type_tag::dict || v.tag == type_tag::set) return false;
     if (v.tag == type_tag::tuple) {
       for (auto const& x : heap_[v.ref].items) {
         if (!hashable(x)) return false;
@@ -323,10 +333,12 @@ private:
     return true;
   }
 
-  constexpr bool check_hashable(value const& v)
+  // role is what v is used as, and is empty where CPython's message names none
+  constexpr bool check_hashable(value const& v, std::string_view const role = "dict key")
   {
     if (hashable(v)) return true;
-    type_error("cannot use '" + type_name(v) + "' as a dict key (unhashable type: '" + type_name(v) + "')");
+    std::string const unhashable = "unhashable type: '" + type_name(v) + "'";
+    type_error(role.empty() ? unhashable : "cannot use '" + type_name(v) + "' as a " + std::string(role) + " (" + unhashable + ")");
     return false;
   }
 
@@ -337,6 +349,23 @@ private:
       if (equals(keys[i], key)) return i;
     }
     return std::nullopt;
+  }
+
+  // every element of the set a is in the set b
+  [[nodiscard]] constexpr bool subset(value const& a, value const& b) const
+  {
+    for (auto const& x : heap_[a.ref].items) {
+      if (!find_key(b.ref, x)) return false;
+    }
+    return true;
+  }
+
+  constexpr void set_add(std::vector<value>& elements, value x) const
+  {
+    for (auto const& y : elements) {
+      if (equals(x, y)) return;
+    }
+    elements.push_back(std::move(x));
   }
 
   constexpr void dict_set(std::uint32_t const dict, value key, value v)
@@ -438,6 +467,13 @@ private:
         active.pop_back();
         return;
       }
+      // a set holds only hashable values, which cannot contain it
+      case type_tag::set:
+        if (heap_[v.ref].items.empty()) {
+          out += "set()";
+          return;
+        }
+        return sequence('{', '}', false);
       case type_tag::range: {
         auto const& r = heap_[v.ref];
         out += "range(" + to_decimal(r.start) + ", " + to_decimal(r.stop);
@@ -668,7 +704,8 @@ private:
 
   [[nodiscard]] static constexpr bool is_iterable(type_tag const tag) noexcept
   {
-    return tag == type_tag::str || tag == type_tag::list || tag == type_tag::tuple || tag == type_tag::dict || tag == type_tag::range || tag == type_tag::file;
+    return tag == type_tag::str || tag == type_tag::list || tag == type_tag::tuple || tag == type_tag::dict || tag == type_tag::set || tag == type_tag::range
+           || tag == type_tag::file;
   }
 
   constexpr bool begin_iteration(value const& v, iteration& it)
@@ -692,7 +729,8 @@ private:
         return true;
       case type_tag::list:
       case type_tag::tuple:
-      case type_tag::dict: {
+      case type_tag::dict:
+      case type_tag::set: {
         auto const& xs = heap_[it.seq.ref].items;
         if (it.index >= xs.size()) return false;
         out = xs[it.index++];
@@ -813,6 +851,26 @@ private:
     return seq.tag == type_tag::list ? new_list(std::move(r)) : new_tuple(std::move(r));
   }
 
+  [[nodiscard]] static constexpr bool is_set_operator(binary_op const op) noexcept
+  {
+    return op == binary_op::bitor_ || op == binary_op::bitand_ || op == binary_op::sub || op == binary_op::bitxor;
+  }
+
+  // the elements of a | b, a & b, a - b or a ^ b for sets a and b, in a's order and then b's
+  [[nodiscard]] constexpr std::vector<value> set_binary(binary_op const op, value const& a, value const& b) const
+  {
+    std::vector<value> r;
+    for (auto const& x : heap_[a.ref].items) {
+      if (op == binary_op::bitor_ || (op == binary_op::bitand_) == find_key(b.ref, x).has_value()) r.push_back(x);
+    }
+    if (op == binary_op::bitor_ || op == binary_op::bitxor) {
+      for (auto const& y : heap_[b.ref].items) {
+        if (!find_key(a.ref, y)) r.push_back(y);
+      }
+    }
+    return r;
+  }
+
   constexpr value binary(binary_op const op, value const& a, value const& b)
   {
     if (a.is_int() && b.is_int()) return int_binary(op, a, b);
@@ -825,6 +883,7 @@ private:
       r.insert(r.end(), heap_[b.ref].items.begin(), heap_[b.ref].items.end());
       return a.tag == type_tag::list ? new_list(std::move(r)) : new_tuple(std::move(r));
     }
+    if (a.tag == type_tag::set && b.tag == type_tag::set && is_set_operator(op)) return new_set(set_binary(op, a, b));
     if (op == binary_op::mul && (a_seq || b_seq)) {
       if (a_seq && b.is_int()) return repeat(a, b.i);
       if (b_seq && a.is_int()) return repeat(b, a.i);
@@ -866,7 +925,8 @@ private:
         }
         return false;
       case type_tag::dict:
-        if (!check_hashable(x)) return false;
+      case type_tag::set:
+        if (!check_hashable(x, container.tag == type_tag::set ? "set element" : "dict key")) return false;
         return find_key(container.ref, x).has_value();
       case type_tag::range: {
         if (!x.is_int()) return false;
@@ -895,6 +955,11 @@ private:
 
   constexpr bool compare(compare_op const op, value const& a, value const& b)
   {
+    // subset order is partial, so <= is not the negation of >
+    if (a.tag == type_tag::set && b.tag == type_tag::set) {
+      if (op == compare_op::le) return subset(a, b);
+      if (op == compare_op::ge) return subset(b, a);
+    }
     switch (op) {
       case compare_op::eq:
         return equals(a, b);
@@ -1634,6 +1699,8 @@ private:
           return obj.tag == type_tag::tuple;
         case name::dict:
           return obj.tag == type_tag::dict;
+        case name::set:
+          return obj.tag == type_tag::set;
         case name::range:
           return obj.tag == type_tag::range;
         default:
@@ -1674,7 +1741,7 @@ private:
         if (!check_arity(fname, args, 1, 1)) return {};
         value const& x = a[0];
         if (x.tag == type_tag::str) return value::integer(static_cast<std::int64_t>(text(x).size()));
-        if (x.tag == type_tag::list || x.tag == type_tag::tuple || x.tag == type_tag::dict)
+        if (x.tag == type_tag::list || x.tag == type_tag::tuple || x.tag == type_tag::dict || x.tag == type_tag::set)
           return value::integer(static_cast<std::int64_t>(heap_[x.ref].items.size()));
         if (x.tag == type_tag::range) return value::integer(range_length(heap_[x.ref]));
         return type_error("object of type '" + type_name(x) + "' has no len()");
@@ -1750,6 +1817,13 @@ private:
         if (!a.empty() && !update_dict(d, a[0])) return {};
         for (auto& [sym, v] : keyword_args) dict_set(d.ref, new_str(symbol_name(sym)), std::move(v));
         return d;
+      }
+      case name::set: {
+        if (!check_optional_argument(fname, fname, args)) return {};
+        if (a.empty()) return new_set({});
+        auto xs = set_elements(a[0]);
+        if (!xs) return {};
+        return new_set(std::move(*xs));
       }
       case name::abs:
         if (!check_arity(fname, args, 1, 1)) return {};
@@ -1941,6 +2015,64 @@ private:
     return true;
   }
 
+  // Calls f on each element of an iterable as it reads it, checked as a set element, and returns
+  // whether every one passed. A set's elements are copied first, so f may change that set.
+  template<class F>
+  constexpr bool for_each_set_element(value const& source, F const& f)
+  {
+    if (source.tag == type_tag::set) {
+      for (auto const& x : std::vector<value>(heap_[source.ref].items)) f(x);
+      return true;
+    }
+    iteration it;
+    if (!begin_iteration(source, it)) return false;
+    value x;
+    while (next(it, x)) {
+      if (!check_hashable(x, "set element")) return false;
+      f(x);
+    }
+    return true;
+  }
+
+  // The distinct elements of an iterable, each checked as a set element
+  constexpr std::optional<std::vector<value>> set_elements(value const& source)
+  {
+    if (source.tag == type_tag::set) return heap_[source.ref].items;
+    std::vector<value> r;
+    if (!for_each_set_element(source, [&](value const& x) { set_add(r, x); })) return std::nullopt;
+    return r;
+  }
+
+  // The elements of self also in other, in self's order. Like CPython, it hashes other's elements
+  // without naming their role, and stops once it has found every element of self.
+  constexpr std::optional<std::vector<value>> set_intersection(std::vector<value> const& self, value const& other)
+  {
+    std::vector<bool> found(self.size());
+    if (other.tag == type_tag::set) {
+      for (std::size_t i = 0; i != self.size(); ++i) found[i] = find_key(other.ref, self[i]).has_value();
+    } else {
+      iteration it;
+      if (!begin_iteration(other, it)) return std::nullopt;
+      std::size_t count = 0;
+      value y;
+      while (next(it, y)) {
+        if (!check_hashable(y, "")) return std::nullopt;
+        for (std::size_t i = 0; i != self.size(); ++i) {
+          if (!found[i] && equals(self[i], y)) {
+            found[i] = true;
+            ++count;
+          }
+        }
+        if (count == self.size() && count != 0) break;
+      }
+    }
+    std::vector<value> r;
+    for (std::size_t i = 0; i != self.size(); ++i) {
+      if (found[i]) r.push_back(self[i]);
+    }
+    return r;
+  }
+
   // --- modules ---
 
   // the module a dotted path names; sys is the only one, and is not a package
@@ -1996,14 +2128,15 @@ private:
       case name::append:
       case name::insert:
       case name::extend:
-      case name::remove:
       case name::reverse:
       case name::sort:
         return tag == type_tag::list;
+      case name::remove:
+        return tag == type_tag::list || tag == type_tag::set;
       case name::pop:
       case name::clear:
       case name::copy:
-        return tag == type_tag::list || tag == type_tag::dict;
+        return tag == type_tag::list || tag == type_tag::dict || tag == type_tag::set;
       case name::index:
       case name::count:
         return tag == type_tag::list || tag == type_tag::tuple || tag == type_tag::str;
@@ -2027,8 +2160,22 @@ private:
       case name::values:
       case name::items:
       case name::setdefault:
-      case name::update:
         return tag == type_tag::dict;
+      case name::update:
+        return tag == type_tag::dict || tag == type_tag::set;
+      case name::add:
+      case name::discard:
+      case name::union_:
+      case name::intersection:
+      case name::difference:
+      case name::symmetric_difference:
+      case name::intersection_update:
+      case name::difference_update:
+      case name::symmetric_difference_update:
+      case name::issubset:
+      case name::issuperset:
+      case name::isdisjoint:
+        return tag == type_tag::set;
       case name::read:
       case name::readline:
       case name::readlines:
@@ -2059,6 +2206,7 @@ private:
     auto& a = args.positional;
     if (self.tag == type_tag::str) return str_method(text(self), n, fname, args);
     if (self.tag == type_tag::dict) return dict_method(self, n, fname, args);
+    if (self.tag == type_tag::set) return set_method(self, n, fname, args);
     if (self.tag == type_tag::file) return file_method(n, args);
 
     // a list or tuple
@@ -2401,6 +2549,130 @@ private:
     }
   }
 
+  // Checks the arguments of a method taking none or exactly one, positional-only
+  constexpr bool check_method_arity(std::string_view const fname, arguments const& args, std::size_t const n)
+  {
+    if (!args.keywords.empty()) {
+      type_error(std::string(fname) + "() takes no keyword arguments");
+      return false;
+    }
+    if (args.positional.size() == n) return true;
+    type_error(
+        std::string(fname) + (n == 0 ? "() takes no arguments (" : "() takes exactly one argument (")
+        + to_decimal(static_cast<std::int64_t>(args.positional.size())) + " given)"
+    );
+    return false;
+  }
+
+  constexpr value set_method(value const& self, name const n, std::string const& fname, arguments& args)
+  {
+    auto& a = args.positional;
+    switch (n) {
+      case name::add:
+      case name::remove:
+      case name::discard: {
+        if (!check_method_arity(fname, args, 1) || !check_hashable(a[0], "set element")) return {};
+        auto const i = find_key(self.ref, a[0]);
+        if (n == name::add) {
+          if (!i) items(self).push_back(a[0]);
+        } else if (i) {
+          items(self).erase(items(self).begin() + static_cast<std::ptrdiff_t>(*i));
+        } else if (n == name::remove) {
+          return raise_value(make_exception(name::KeyError, {a[0]}));
+        }
+        return {};
+      }
+      case name::pop: {
+        if (!check_method_arity(fname, args, 0)) return {};
+        if (items(self).empty()) return raise_value(make_exception(name::KeyError, {new_str("pop from an empty set")}));
+        value v = items(self).front();
+        items(self).erase(items(self).begin());
+        return v;
+      }
+      case name::clear:
+        if (!check_method_arity(fname, args, 0)) return {};
+        items(self).clear();
+        return {};
+      case name::copy:
+        if (!check_method_arity(fname, args, 0)) return {};
+        return new_set(items(self));
+      case name::issubset:
+      case name::issuperset:
+      case name::isdisjoint: {
+        if (!check_method_arity(fname, args, 1)) return {};
+        if (n == name::issubset) {
+          std::vector<value> const elements = items(self);
+          auto const common = set_intersection(elements, a[0]);
+          if (!common) return {};
+          return value::boolean(common->size() == elements.size());
+        }
+        // both stop at the first element that decides the answer
+        iteration it;
+        if (!begin_iteration(a[0], it)) return {};
+        value y;
+        while (next(it, y)) {
+          if (!check_hashable(y, "set element")) return {};
+          if (find_key(self.ref, y).has_value() == (n == name::isdisjoint)) return value::boolean(false);
+        }
+        return value::boolean(true);
+      }
+      case name::symmetric_difference:
+      case name::symmetric_difference_update: {
+        if (!check_method_arity(fname, args, 1)) return {};
+        auto const other = set_elements(a[0]);
+        if (!other) return {};
+        value const b = new_set(*other);
+        auto r = set_binary(binary_op::bitxor, self, b);
+        if (n == name::symmetric_difference) return new_set(std::move(r));
+        items(self) = std::move(r);
+        return {};
+      }
+      default:
+        break;
+    }
+
+    // the methods taking any number of iterables
+    if (!args.keywords.empty()) return type_error(fname + "() takes no keyword arguments");
+    if (n == name::update || n == name::difference_update) {
+      // each element changes the set as it is read, so an exception keeps the changes before it
+      for (auto const& other : a) {
+        bool const ok = for_each_set_element(other, [&](value const& y) {
+          auto const i = find_key(self.ref, y);
+          if (n == name::update && !i) items(self).push_back(y);
+          if (n == name::difference_update && i) items(self).erase(items(self).begin() + static_cast<std::ptrdiff_t>(*i));
+        });
+        if (!ok) return {};
+      }
+      return {};
+    }
+    std::vector<value> r = items(self);
+    for (auto const& other : a) {
+      if (n == name::intersection || n == name::intersection_update) {
+        auto common = set_intersection(r, other);
+        if (!common) return {};
+        r = std::move(*common);
+        continue;
+      }
+      auto const ys = set_elements(other);
+      if (!ys) return {};
+      for (auto const& y : *ys) {
+        if (n == name::union_) {
+          set_add(r, y);
+        } else {
+          for (std::size_t i = 0; i != r.size(); ++i) {
+            if (equals(r[i], y)) {
+              r.erase(r.begin() + static_cast<std::ptrdiff_t>(i));
+              break;
+            }
+          }
+        }
+      }
+    }
+    if (n != name::intersection_update) return new_set(std::move(r));
+    items(self) = std::move(r);
+    return {};
+  }
+
   // --- expressions ---
 
   constexpr std::optional<std::vector<value>> eval_items(std::vector<node_id> const& ids, std::uint32_t const s)
@@ -2450,6 +2722,7 @@ private:
       }
       keys.push_back(eval(e.a, s));
       if (failed()) return;
+      if (e.kind == expr_kind::set_comp && !check_hashable(keys.back(), "set element")) return;
       if (e.kind == expr_kind::dict_comp) {
         if (!check_hashable(keys.back())) return;
         vals.push_back(eval(e.b, s));
@@ -2460,7 +2733,6 @@ private:
 
   constexpr value eval_comprehension(expr const& e, std::uint32_t const s)
   {
-    if (e.kind == expr_kind::set_comp) return raise(name::NotImplementedError, "set is not supported by constpython");
     std::uint32_t const cs = new_scope(s, no_function);
     std::vector<value> keys;
     std::vector<value> vals;
@@ -2468,6 +2740,11 @@ private:
     release_scope(cs);
     if (failed()) return {};
     if (e.kind == expr_kind::list_comp) return new_list(std::move(keys));
+    if (e.kind == expr_kind::set_comp) {
+      std::vector<value> elements;
+      for (auto& x : keys) set_add(elements, std::move(x));
+      return new_set(std::move(elements));
+    }
     value d = new_dict();
     for (std::size_t i = 0; i != keys.size(); ++i) dict_set(d.ref, std::move(keys[i]), std::move(vals[i]));
     return d;
@@ -2535,8 +2812,34 @@ private:
         }
         return d;
       }
-      case expr_kind::set:
-        return raise(name::NotImplementedError, "set is not supported by constpython");
+      case expr_kind::set: {
+        // as CPython does, evaluates the elements before the first unpacking and then adds them, and
+        // adds each later element as soon as it is evaluated
+        std::size_t first_starred = 0;
+        while (first_starred != e.items.size() && m_.exprs[e.items[first_starred]].kind != expr_kind::starred) ++first_starred;
+        std::vector<value> head;
+        for (std::size_t i = 0; i != first_starred; ++i) {
+          head.push_back(eval(e.items[i], s));
+          if (failed()) return {};
+        }
+        std::vector<value> elements;
+        auto const add = [&](value const& x) {
+          if (!check_hashable(x, "set element")) return false;
+          set_add(elements, x);
+          return true;
+        };
+        for (auto const& x : head) {
+          if (!add(x)) return {};
+        }
+        for (std::size_t i = first_starred; i != e.items.size(); ++i) {
+          expr const& item = m_.exprs[e.items[i]];
+          bool const starred = item.kind == expr_kind::starred;
+          value const x = eval(starred ? item.a : e.items[i], s);
+          if (failed()) return {};
+          if (starred ? !for_each_set_element(x, [&](value const& y) { set_add(elements, y); }) : !add(x)) return {};
+        }
+        return new_set(std::move(elements));
+      }
       case expr_kind::unary: {
         value const a = eval(e.a, s);
         if (failed()) return {};
@@ -2746,6 +3049,14 @@ private:
           if (current.tag == type_tag::list && st.binary == binary_op::mul && rhs.is_int()) {
             value const repeated = repeat(current, rhs.i);
             items(current) = items(repeated);
+            return current;
+          }
+          // |=, &=, -= and ^= change a set in place, and take only a set
+          if (current.tag == type_tag::set && is_set_operator(st.binary)) {
+            if (rhs.tag != type_tag::set) {
+              return type_error("unsupported operand type(s) for " + std::string(operator_spelling(st.binary)) + "=: 'set' and '" + type_name(rhs) + "'");
+            }
+            items(current) = set_binary(st.binary, current, rhs);
             return current;
           }
           return binary(st.binary, current, rhs);

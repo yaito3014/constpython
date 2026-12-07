@@ -64,20 +64,20 @@ both it and `-fconstexpr-depth` (MSVC: `/constexpr:depth`).
 ## Supported Python
 
 - Types: `None`, `bool`, `int` (64-bit; overflow raises `OverflowError`), `str`, `list`, `tuple`,
-  `dict` (insertion-ordered), `range`, functions, and builtin exceptions
+  `dict` and `set` (both insertion-ordered), `range`, functions, and builtin exceptions
 - Statements: assignment (chained, tuple unpacking with `*rest`, subscript, augmented, annotated),
   `if`/`elif`/`else`, `while` and `for` (with `else`), `break`, `continue`, `pass`, `def`
   (defaults, keyword arguments, `*args`, `**kwargs`, keyword-only parameters), `return`, `global`,
   `nonlocal`, `del`, `assert`, `raise`, `try`/`except`/`else`/`finally`, `import` and `from ...
   import` (of `sys`)
 - Expressions: arithmetic, bitwise and comparison operators (chained), `and`/`or`/`not`,
-  conditional expressions, `lambda` and closures, indexing and slicing, list and dict
+  conditional expressions, `lambda` and closures, indexing and slicing, list, dict and set
   comprehensions, generator expressions (evaluated as lists), f-strings with conversions and format
   specifications
-- Builtins: `print`, `len`, `range`, `str`, `int`, `bool`, `list`, `tuple`, `dict`, `abs`, `min`,
-  `max`, `sum`, `sorted`, `reversed`, `enumerate`, `zip`, `map`, `filter`, `any`, `all`, `repr`,
-  `chr`, `ord`, `divmod`, `pow`, `hex`, `bin`, `oct`, `isinstance`, `format`, `input`
-- Methods: the common ones of `list`, `str` and `dict`
+- Builtins: `print`, `len`, `range`, `str`, `int`, `bool`, `list`, `tuple`, `dict`, `set`, `abs`,
+  `min`, `max`, `sum`, `sorted`, `reversed`, `enumerate`, `zip`, `map`, `filter`, `any`, `all`,
+  `repr`, `chr`, `ord`, `divmod`, `pow`, `hex`, `bin`, `oct`, `isinstance`, `format`, `input`
+- Methods: the common ones of `list`, `str` and `dict`, and all of `set`'s
 - Modules: `sys`, with `sys.stdin` and its `read`, `readline`, `readlines` and iteration over
   lines
 
@@ -85,9 +85,12 @@ both it and `-fconstexpr-depth` (MSVC: `/constexpr:depth`).
 
 Output and exception messages follow CPython 3.15.
 
-- Not supported: `float` (so `/` raises `NotImplementedError`), `set`, classes, generators and
-  `yield`, `with`, modules other than `sys` and attributes of `sys` other than `stdin`, `**`
+- Not supported: `float` (so `/` raises `NotImplementedError`), `frozenset`, classes, generators
+  and `yield`, `with`, modules other than `sys` and attributes of `sys` other than `stdin`, `**`
   argument unpacking, the walrus operator `:=`, arbitrary-precision `int`
+- A `set` keeps its elements in insertion order, where CPython's order follows their hashes:
+  `{3, 1, 2}` prints as `{3, 1, 2}` rather than `{1, 2, 3}`, and `pop` removes the oldest element.
+  Operators and methods keep the left operand's elements first, in its order.
 - `reversed`, `enumerate`, `zip`, `map`, `filter`, and `dict.keys`/`values`/`items` return lists
   rather than iterators or views
 - `str` is a sequence of bytes: `len` and indexing count UTF-8 code units

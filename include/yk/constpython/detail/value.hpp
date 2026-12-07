@@ -19,6 +19,7 @@ enum class type_tag : std::uint8_t {
   list,       // heap: items
   tuple,      // heap: items
   dict,       // heap: items are keys, values are values, in insertion order
+  set,        // heap: items, in insertion order
   range,      // heap: start, stop, step
   function,   // heap: function, closure, items are the defaults
   builtin,    // i: the name of a builtin function or exception class

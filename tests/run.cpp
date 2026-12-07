@@ -200,6 +200,63 @@ print(g)
   STATIC_REQUIRE(exception_type("def f():\n    return f()\nf()") == "RecursionError");
 }
 
+TEST_CASE("sets")
+{
+  STATIC_REQUIRE(run<"print({1, 2, 2, 3}, set(), set('aba'), len({1, True}), bool(set()))">() == "{1, 2, 3} set() {'a', 'b'} 1 False\n");
+  STATIC_REQUIRE(run<"print({3, 1, 2}, list({3, 1, 2}))">() == "{3, 1, 2} [3, 1, 2]\n");
+  STATIC_REQUIRE(run<"print({x % 3 for x in range(10)}, {*[1, 2], *(2, 3)}, set({1: 'x', 2: 'y'}))">() == "{0, 1, 2} {1, 2, 3} {1, 2}\n");
+  STATIC_REQUIRE(run<"print(2 in {1, 2}, 3 not in {1, 2}, {1, 2} == {2, 1}, {1} == [1], {1} in [{1}])">() == "True True True False True\n");
+  STATIC_REQUIRE(run<"print({1, 2} | {2, 3}, {1, 2} & {2, 3}, {1, 2} - {2, 3}, {1, 2} ^ {2, 3})">() == "{1, 2, 3} {2} {1} {1, 3}\n");
+  STATIC_REQUIRE(run<"print({1} < {1, 2}, {1} < {1}, {1} <= {1}, {1, 2} > {1}, {1} >= {2}, {1, 2} <= {3})">() == "True False True True False False\n");
+  STATIC_REQUIRE(run<"s = {1}\nt = s\nt |= {2}\nt -= {1}\nprint(s, s is t)\nt = t | {3}\nprint(s)">() == "{2} True\n{2}\n");
+  STATIC_REQUIRE(run<"s = {1, 2}\ns.add(3)\ns.discard(5)\ns.discard(1)\ns.remove(2)\ns.update([4], {5})\nprint(s)">() == "{3, 4, 5}\n");
+  STATIC_REQUIRE(run<"s = {3, 1, 2}\nprint(s.pop(), s, s.copy() is s)\ns.clear()\nprint(s)">() == "3 {1, 2} False\nset()\n");
+  STATIC_REQUIRE(
+      run<"print({1, 2}.union([3], (4,)), {1, 2, 3}.intersection([2, 3], {3}), {1, 2, 3}.difference([1], [2]), {1, 2}.symmetric_difference([2, 3]))">()
+      == "{1, 2, 3, 4} {3} {3} {1, 3}\n"
+  );
+  STATIC_REQUIRE(run<"print({1}.issubset([1, 2]), {1, 2}.issuperset([1]), {1}.isdisjoint([2]), {1}.isdisjoint({1}))">() == "True True True False\n");
+  STATIC_REQUIRE(
+      run<"s = {1, 2, 3}\ns.intersection_update([2, 3, 4])\nprint(s)\ns.difference_update([3])\nprint(s)\ns.symmetric_difference_update([2, 9])\nprint(s)">()
+      == "{2, 3}\n{2}\n{9}\n"
+  );
+  STATIC_REQUIRE(run<"print(isinstance({1}, set), set, sorted({3, 1, 2}), f'{ {1} }')">() == "True <class 'set'> [1, 2, 3] {1}\n");
+}
+
+TEST_CASE("set errors")
+{
+  STATIC_REQUIRE(exception_text("{[1]}") == "line 1: TypeError: cannot use 'list' as a set element (unhashable type: 'list')");
+  STATIC_REQUIRE(exception_text("{{1}}") == "line 1: TypeError: cannot use 'set' as a set element (unhashable type: 'set')");
+  STATIC_REQUIRE(exception_text("[1] in {1}") == "line 1: TypeError: cannot use 'list' as a set element (unhashable type: 'list')");
+  STATIC_REQUIRE(exception_text("{[1]: 2}") == "line 1: TypeError: cannot use 'list' as a dict key (unhashable type: 'list')");
+  STATIC_REQUIRE(exception_text("{1}.remove(2)") == "line 1: KeyError: 2");
+  STATIC_REQUIRE(exception_text("set().pop()") == "line 1: KeyError: 'pop from an empty set'");
+  STATIC_REQUIRE(exception_text("{1} | [2]") == "line 1: TypeError: unsupported operand type(s) for |: 'set' and 'list'");
+  STATIC_REQUIRE(exception_text("s = {1}\ns ^= [2]") == "line 2: TypeError: unsupported operand type(s) for ^=: 'set' and 'list'");
+  STATIC_REQUIRE(exception_text("{1} < 3") == "line 1: TypeError: '<' not supported between instances of 'set' and 'int'");
+  STATIC_REQUIRE(exception_text("{1}.union(3)") == "line 1: TypeError: 'int' object is not iterable");
+  STATIC_REQUIRE(exception_text("{1}.add()") == "line 1: TypeError: set.add() takes exactly one argument (0 given)");
+  STATIC_REQUIRE(exception_text("{1}.pop(0)") == "line 1: TypeError: set.pop() takes no arguments (1 given)");
+  STATIC_REQUIRE(exception_text("{1}.union(x=1)") == "line 1: TypeError: set.union() takes no keyword arguments");
+  STATIC_REQUIRE(exception_text("set([1], [2])") == "line 1: TypeError: set expected at most 1 argument, got 2");
+  STATIC_REQUIRE(exception_text("set(x=1)") == "line 1: TypeError: set() takes no keyword arguments");
+  STATIC_REQUIRE(exception_text("{1}[0]") == "line 1: TypeError: 'set' object is not subscriptable");
+  // intersection and issubset hash plainly, and stop once every element is found
+  STATIC_REQUIRE(exception_text("{1, 2}.intersection([1, [1]])") == "line 1: TypeError: unhashable type: 'list'");
+  STATIC_REQUIRE(exception_text("{1, 2}.issubset([1, [1]])") == "line 1: TypeError: unhashable type: 'list'");
+  STATIC_REQUIRE(exception_text("{1}.intersection([1, [1]])\n{1}.issubset([1, [1]])\n{1}.intersection_update([1, [1]])") == "");
+  STATIC_REQUIRE(exception_text("{1}.isdisjoint([2, [1]])") == "line 1: TypeError: cannot use 'list' as a set element (unhashable type: 'list')");
+  STATIC_REQUIRE(exception_text("{1}.isdisjoint([1, [1]])") == "");
+  // updates keep what they did before raising
+  STATIC_REQUIRE(run<"s = {1}\ntry:\n  s.update([2], [3, []])\nexcept TypeError:\n  print(s)">() == "{1, 2, 3}\n");
+  STATIC_REQUIRE(run<"s = {1, 2, 3}\ntry:\n  s.difference_update([1], [2, []])\nexcept TypeError:\n  print(s)">() == "{3}\n");
+  STATIC_REQUIRE(run<"s = {1, 2}\ns.difference_update(s)\nprint(s)">() == "set()\n");
+  // a literal builds the elements before its first unpacking at once, and adds the rest one by one
+  STATIC_REQUIRE(run<"try:\n  {[], *[print('later')]}\nexcept TypeError:\n  print('raised')">() == "raised\n");
+  STATIC_REQUIRE(run<"try:\n  {[], print('first')}\nexcept TypeError:\n  print('raised')">() == "first\nraised\n");
+  STATIC_REQUIRE(run<"try:\n  {1, *[print('a')], [], print('b')}\nexcept TypeError:\n  print('raised')">() == "a\nraised\n");
+}
+
 TEST_CASE("comprehensions")
 {
   STATIC_REQUIRE(run<"print([x * x for x in range(5) if x % 2 == 0])">() == "[0, 4, 16]\n");
@@ -399,6 +456,9 @@ TEST_CASE("sys.stdin")
   STATIC_REQUIRE(
       with_input("try:\n    import nosuch\nexcept ImportError as e:\n    print(isinstance(e, ModuleNotFoundError), e)", "") == "True No module named 'nosuch'\n"
   );
+  // intersection stops reading once it has found every element
+  STATIC_REQUIRE(with_input("import sys\nprint({'a\\n'}.intersection(sys.stdin), repr(sys.stdin.readline()))", "a\nb\n") == "{'a\\n'} 'b\\n'\n");
+  STATIC_REQUIRE(with_input("import sys\nprint({'a\\n'}.issubset(sys.stdin), repr(sys.stdin.readline()))", "a\nb\n") == "True 'b\\n'\n");
 }
 
 TEST_CASE("run with input")
